@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # Jika repo berisi project.zip, bongkar dulu dan PAKAI isinya (bukan folder lama yang mungkin tertinggal).
       # Jika tidak ada project.zip, cari project di repo.
@@ -37,12 +37,11 @@ jobs:
           echo "PROJECT_DIR=$(dirname "$S")" >> "$GITHUB_ENV"
 
       # Penyebab umum "paket tampaknya tidak valid": versionCode APK baru LEBIH KECIL atau sama
-      # dengan yang sudah terpasang. Di sini versionCode dibuat naik terus tiap build (detik sejak 1970),
-      # jadi selalu lebih besar daripada build lama yang memakai hitungan menit.
+      # dengan yang sudah terpasang. Di sini versionCode dibuat naik terus tiap build (menit sejak 1970).
       - name: Naikkan versionCode otomatis
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          VC=$(date -u +%s)
+          VC=$(( $(date -u +%s) / 60 ))
           sed -i -E "s/(versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${VC}/" app/build.gradle.kts
           grep -n "versionCode" app/build.gradle.kts
           if ! grep -Eq "versionCode[[:space:]]*=[[:space:]]*${VC}\b" app/build.gradle.kts; then
