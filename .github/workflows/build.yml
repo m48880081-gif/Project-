@@ -49,6 +49,14 @@ jobs:
           fi
           echo "VERSION_CODE=$VC" >> "$GITHUB_ENV"
 
+      # Isi alamat update.json (di GitHub Release terbaru repo ini) ke dalam aplikasi supaya bisa memeriksa pembaruan.
+      - name: Atur alamat pembaruan
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p app/src/main/res/values
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' "    <string name=\"update_url\" translatable=\"false\">https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/update.json</string>" '</resources>' > app/src/main/res/values/update_config.xml
+          cat app/src/main/res/values/update_config.xml
+
       - name: Build APK
         id: build
         working-directory: ${{ env.PROJECT_DIR }}
@@ -179,6 +187,27 @@ jobs:
 
           [ $FAIL -eq 0 ]
 
+      # Buat update.json: dibaca aplikasi untuk tahu ada versi baru. Catatan perubahan diambil dari berkas
+      # catatan-update.txt di root repo (opsional). Buat berkas kosong bernama wajib-update untuk memaksa update.
+      - name: Buat update.json
+        if: success()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cd app/build/outputs/apk/release
+          APK=$(ls *.apk | head -n 1)
+          VN=$(grep -E 'versionName' ../../../../build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          NOTES="Perbaikan dan peningkatan."
+          if [ -f "$GITHUB_WORKSPACE/catatan-update.txt" ]; then NOTES=$(cat "$GITHUB_WORKSPACE/catatan-update.txt"); fi
+          MAND=false
+          if [ -f "$GITHUB_WORKSPACE/wajib-update" ]; then MAND=true; fi
+          jq -n --argjson vc "$VERSION_CODE" --arg vn "$VN" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/build-${{ github.run_number }}/$APK" \
+            --arg notes "$NOTES" --argjson size "$SIZE" --arg sha "$SHA" --argjson mand "$MAND" \
+            '{versionCode:$vc, versionName:$vn, apkUrl:$url, notes:$notes, size:$size, sha256:$sha, mandatory:$mand}' > update.json
+          cat update.json
+
       - name: Rilis APK
         if: success()
         uses: softprops/action-gh-release@v2
@@ -189,3 +218,4 @@ jobs:
           files: |
             ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
             ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk.sha256
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/update.json
